@@ -24,11 +24,31 @@ def segredo(nome: str) -> str:
 def conectar() -> Client:
     return create_client(segredo("SUPABASE_URL"), segredo("SUPABASE_KEY"))
 
+
 def carregar() -> list[dict]:
-    r = (conectar().table(TABELA)
-         .select("id,produto,prateleira,local,quantidade,cliente,data_cadastro")
-         .order("produto").execute())
-    return r.data or []
+    todos = []
+    inicio = 0
+    limite = 1000
+
+    while True:
+        r = (
+            conectar().table(TABELA)
+            .select("id,produto,prateleira,local,quantidade,cliente,data_cadastro")
+            .order("produto")
+            .range(inicio, inicio + limite - 1)
+            .execute()
+        )
+
+        pagina = r.data or []
+        todos.extend(pagina)
+
+        if len(pagina) < limite:
+            break
+
+        inicio += limite
+
+    return todos
+
 
 def csv_download(registros: list[dict]) -> bytes:
     b = io.StringIO()
