@@ -226,10 +226,92 @@ with aba_gerenciar:
 
         st.divider()
         confirmar=st.checkbox("Confirmo a exclusão deste cadastro")
-        if st.button("🗑️ Excluir cadastro", disabled=not confirmar):
+        if st.button("🗑️ Excluir cadastro", disabled=not confirmar, key="excluir_cadastro_individual"):
             try:
                 conectar().table(TABELA).delete().eq("id", atual["id"]).execute()
                 st.success("Cadastro excluído.")
                 st.rerun()
             except Exception as erro:
                 st.error(f"Não foi possível excluir: {erro}")
+
+    # Exclusão em lote por cliente: recurso adicional, sem alterar as demais abas.
+    st.divider()
+    st.subheader("🗑️ Excluir itens por cliente")
+    st.caption(
+        "Selecione um cliente para visualizar todos os itens vinculados a ele. "
+        "A exclusão em lote remove somente os cadastros desse cliente."
+    )
+
+    clientes_com_itens = sorted({
+        str(r.get("cliente") or "").strip()
+        for r in registros
+        if str(r.get("cliente") or "").strip()
+    })
+
+    if not clientes_com_itens:
+        st.info("Não há itens cadastrados com cliente informado.")
+    else:
+        cliente_excluir = st.selectbox(
+            "Selecione o cliente",
+            clientes_com_itens,
+            key="cliente_para_exclusao_em_lote"
+        )
+        itens_cliente = [
+            r for r in registros
+            if str(r.get("cliente") or "").strip() == cliente_excluir
+        ]
+
+        st.write(f"**{len(itens_cliente)} item(ns) cadastrado(s) para: {cliente_excluir}**")
+
+        lista_cliente = []
+        for item in itens_cliente:
+            pr = str(item.get("prateleira") or "").strip()
+            lo = str(item.get("local") or "").strip()
+            localizacao = f"{pr} — {lo}" if pr and lo and normalizar(pr) != normalizar(lo) else (pr or lo)
+            lista_cliente.append({
+                "PRODUTO": item.get("produto", ""),
+                "LOCALIZAÇÃO": localizacao,
+                "QUANTIDADE": int(item.get("quantidade") or 0),
+                "CLIENTE": item.get("cliente", "")
+            })
+
+        st.dataframe(lista_cliente, use_container_width=True, hide_index=True, height=300)
+
+        with st.expander("Confirmar exclusão de todos os itens deste cliente"):
+            st.warning(
+                f"Atenção: esta ação excluirá permanentemente os {len(itens_cliente)} "
+                f"cadastro(s) vinculados a **{cliente_excluir}**. "
+                "Os itens dos demais clientes serão mantidos."
+            )
+            confirmar_cliente = st.text_input(
+                f"Digite exatamente o nome do cliente ({cliente_excluir}) para liberar a exclusão",
+                key="confirmar_nome_cliente_exclusao"
+            )
+            confirmar_lote = st.checkbox(
+                "Entendo que todos os itens deste cliente serão excluídos.",
+                key="confirmar_exclusao_lote_cliente"
+            )
+
+            liberado = (
+                confirmar_lote
+                and confirmar_cliente.strip() == cliente_excluir
+                and len(itens_cliente) > 0
+            )
+            if st.button(
+                f"Excluir todos os {len(itens_cliente)} itens de {cliente_excluir}",
+                type="primary",
+                disabled=not liberado,
+                key="botao_excluir_todos_cliente"
+            ):
+                try:
+                    (
+                        conectar()
+                        .table(TABELA)
+                        .delete()
+                        .eq("cliente", cliente_excluir)
+                        .execute()
+                    )
+                    st.success(f"Todos os itens cadastrados para {cliente_excluir} foram excluídos.")
+                    st.rerun()
+                except Exception as erro:
+                    st.error(f"Não foi possível excluir os itens do cliente: {erro}")
