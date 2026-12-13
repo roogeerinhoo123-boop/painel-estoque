@@ -234,6 +234,62 @@ with aba_gerenciar:
             except Exception as erro:
                 st.error(f"Não foi possível excluir: {erro}")
 
+    # Correção em lote do nome do cliente: atualiza todos os itens vinculados.
+    st.divider()
+    st.subheader("✏️ Corrigir nome do cliente")
+    st.caption(
+        "Use esta opção quando o nome de um cliente foi digitado incorretamente. "
+        "A correção será aplicada a todos os cadastros vinculados ao nome selecionado."
+    )
+
+    clientes_para_corrigir = sorted({
+        str(r.get("cliente") or "").strip()
+        for r in registros
+        if str(r.get("cliente") or "").strip()
+    })
+
+    if clientes_para_corrigir:
+        cliente_antigo = st.selectbox(
+            "Nome atual do cliente",
+            clientes_para_corrigir,
+            key="cliente_nome_antigo_correcao"
+        )
+        novo_nome_cliente = st.text_input(
+            "Digite o nome correto do cliente",
+            value=cliente_antigo,
+            key="cliente_novo_nome_correcao"
+        ).strip().upper()
+
+        qtd_itens_cliente = sum(
+            1 for r in registros
+            if str(r.get("cliente") or "").strip() == cliente_antigo
+        )
+        st.info(f"Esta correção atualizará {qtd_itens_cliente} item(ns) deste cliente.")
+
+        if st.button(
+            "Salvar correção do nome do cliente",
+            type="primary",
+            disabled=not novo_nome_cliente or novo_nome_cliente == cliente_antigo.upper(),
+            key="salvar_correcao_nome_cliente"
+        ):
+            try:
+                (
+                    conectar()
+                    .table(TABELA)
+                    .update({"cliente": novo_nome_cliente})
+                    .eq("cliente", cliente_antigo)
+                    .execute()
+                )
+                st.success(
+                    f"Nome do cliente corrigido para {novo_nome_cliente} "
+                    f"em {qtd_itens_cliente} item(ns)."
+                )
+                st.rerun()
+            except Exception as erro:
+                st.error(f"Não foi possível corrigir o nome do cliente: {erro}")
+    else:
+        st.info("Não há clientes cadastrados para corrigir.")
+
     # Exclusão em lote por cliente: recurso adicional, sem alterar as demais abas.
     st.divider()
     st.subheader("🗑️ Excluir itens por cliente")
